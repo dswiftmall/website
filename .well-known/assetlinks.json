@@ -1,11 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.dswiftmall.app",
       "sha256_cert_fingerprints": [
-        "PASTE_YOUR_SHA-256_FINGERPRINT_HERE"
+        "BA:D4:82:D7:18:79:AF:76:94:9E:79:3E:75:EE:57:E3:27:C2:A3:14:C9:7E:F4:34:A3:11:C3:30:7D:80:CC:D4"
       ]
     }
   }
