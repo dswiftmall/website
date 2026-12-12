@@ -14,7 +14,9 @@
 //
 //  Uses the same Vercel environment variables as verify-payment.js:
 //  PAYSTACK_SECRET_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
-//  Optional: PAYSTACK_SUBACCOUNT_CODE (defaults to the one the website uses).
+//  Optional: PAYSTACK_SUBACCOUNT_CODE — the subaccount to split payments with
+//  (defaults to the one the website uses). Set it to  none  to send the
+//  whole payment to your main Paystack account with no split.
 // ══════════════════════════════════════════════════════════════════
 
 const SITE_URL = 'https://dswiftmall.com';
@@ -28,7 +30,8 @@ export default async function handler(req, res) {
     const PAYSTACK_SECRET_KEY   = process.env.PAYSTACK_SECRET_KEY;
     const SUPABASE_URL          = process.env.SUPABASE_URL;
     const SUPABASE_SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const SUBACCOUNT            = process.env.PAYSTACK_SUBACCOUNT_CODE ?? DEFAULT_SUBACCOUNT;
+    const SUB_SETTING           = (process.env.PAYSTACK_SUBACCOUNT_CODE ?? DEFAULT_SUBACCOUNT).trim();
+    const SUBACCOUNT            = SUB_SETTING.toLowerCase() === 'none' ? '' : SUB_SETTING;
 
     if (!PAYSTACK_SECRET_KEY || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE) {
         console.error('init-payment: missing environment variables.');
