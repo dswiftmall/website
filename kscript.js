@@ -23,6 +23,10 @@ const PAYSTACK_KEY    = 'pk_live_922af317e863e66276edd1d3f060c437429b2bc9'; // r
 // MoMo, not theirs. Leave blank ('') to disable splitting entirely and
 // send 100% to the main account instead.
 const PAYSTACK_SUBACCOUNT_CODE = '';
+// D-Swift Mall riders deliver only in these regions. Buyers elsewhere can
+// still pay; the order is marked 'seller_arranged' in the database and
+// they arrange delivery/pickup with the seller (see delivery_regions.sql).
+const DELIVERY_REGIONS = ['Volta', 'Oti'];
 const DELIVERY_PHONE  = '233592743167'; // delivery contact 0592743167 — international format, no + or leading 0
 const CART_KEY        = 'swiftCart';
 const WISHLIST_KEY    = 'swiftWishlist';
@@ -571,7 +575,7 @@ function createSuccessModal() {
     document.getElementById('smCloseBtn').addEventListener('click', closeSuccessModal);
 }
 
-function showSuccessModal(ref, items, total) {
+function showSuccessModal(ref, items, total, arrangeWithSeller = false) {
     document.getElementById('smRef').textContent = ref;
     document.getElementById('smTotal').textContent = `GH₵ ${total.toFixed(2)}`;
     document.getElementById('smItems').innerHTML = items.map(i =>
@@ -586,8 +590,53 @@ function showSuccessModal(ref, items, total) {
                 + `${user && user.phone ? ` and my number is ${user.phone}` : ''}`
                 + `${user && user.location ? `, delivery address: ${user.location}` : ''}.\n\n`
                 + `Please confirm and let me know when it's on its way!`;
-    document.getElementById('smDeliveryBtn').href =
-        `https://wa.me/${DELIVERY_PHONE}?text=${encodeURIComponent(waMsg)}`;
+    const deliveryBtn = document.getElementById('smDeliveryBtn');
+    deliveryBtn.href = `https://wa.me/${DELIVERY_PHONE}?text=${encodeURIComponent(waMsg)}`;
+    deliveryBtn.style.display = arrangeWithSeller ? 'none' : '';
+
+    // Outside the delivery regions: show each seller's contact instead.
+    let arrangeBox = document.getElementById('smArrangeBox');
+    if (!arrangeBox) {
+        arrangeBox = document.createElement('div');
+        arrangeBox.id = 'smArrangeBox';
+        document.getElementById('smItems').insertAdjacentElement('afterend', arrangeBox);
+    }
+    if (arrangeWithSeller) {
+        const sellers = new Map();
+        items.forEach(i => {
+            const key = i.sellerPhone || i.sellerName || 'D-Swift Mall';
+            if (!sellers.has(key)) sellers.set(key, { name: i.sellerName || 'Seller', phone: i.sellerPhone, items: [] });
+            sellers.get(key).items.push(i.name);
+        });
+        const toIntl = p => {
+            let d = String(p || '').replace(/[^0-9]/g, '');
+            if (d.startsWith('0') && d.length === 10) d = '233' + d.slice(1);
+            return d;
+        };
+        arrangeBox.innerHTML =
+            '<div style="background:#fff4e5;border:1px solid #ffd699;border-radius:12px;padding:12px;margin:12px 0;text-align:left;">'
+            + '<div style="font-weight:800;color:#b26a00;margin-bottom:4px;">Arrange delivery with the seller</div>'
+            + '<div style="font-size:.85rem;color:#333;margin-bottom:8px;">D-Swift Mall delivery is only available in Volta and Oti regions for now. Contact the seller to agree on delivery or pickup.</div>'
+            + [...sellers.values()].map(s => {
+                const msg = `Hello ${s.name}, I bought ${s.items.join(', ')} from you on D-Swift Mall (order ${ref}). `
+                          + `Delivery isn't available in my area — can we arrange delivery or pickup?`;
+                return '<div style="background:#fff;border-radius:10px;padding:10px;margin-top:6px;">'
+                    + `<div style="font-weight:700;">${escHtmlJs(s.name)}</div>`
+                    + `<div style="font-size:.8rem;color:#666;">${escHtmlJs(s.items.join(', '))}</div>`
+                    + (s.phone
+                        ? `<div style="display:flex;gap:8px;margin-top:8px;">`
+                          + `<a href="tel:${escAttrJs(s.phone)}" style="flex:1;text-align:center;padding:8px;border:1.5px solid #ccc;border-radius:8px;color:#333;text-decoration:none;"><i class="fas fa-phone"></i> Call</a>`
+                          + `<a href="https://wa.me/${toIntl(s.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="flex:1;text-align:center;padding:8px;background:#25d366;border-radius:8px;color:#fff;text-decoration:none;"><i class="fab fa-whatsapp"></i> WhatsApp</a>`
+                          + `</div>`
+                        : '<div style="font-size:.8rem;color:#666;margin-top:4px;">No phone on file — contact D-Swift Mall support.</div>')
+                    + '</div>';
+            }).join('')
+            + '</div>';
+        arrangeBox.style.display = 'block';
+    } else {
+        arrangeBox.innerHTML = '';
+        arrangeBox.style.display = 'none';
+    }
 
     const modalEl = document.getElementById('successModal');
     modalEl.classList.add('open');
@@ -627,6 +676,22 @@ function handleCheckout() {
         setTimeout(() => window.location.href = 'profile.html', 1400);
         return;
     }
+    if (!user.region) {
+        showNotification('Please choose your region in your profile first.');
+        setTimeout(() => window.location.href = 'profile.html', 1400);
+        return;
+    }
+
+    const arrangeWithSeller = !DELIVERY_REGIONS.includes(user.region);
+    if (arrangeWithSeller) {
+        const ok = window.confirm(
+            'Delivery not available in your location yet.\n\n'
+            + `D-Swift Mall currently delivers only in Volta and Oti regions, and your profile says ${user.region}.\n\n`
+            + 'You can still buy now and arrange delivery or pickup directly with the seller — '
+            + 'their contact will be shown right after payment.\n\nContinue to payment?'
+        );
+        if (!ok) return;
+    }
 
     const total     = selectedItems.reduce((s, i) => s + i.price * i.quantity, 0);
     const totalKobo = Math.round(total * 100);
@@ -648,13 +713,13 @@ function handleCheckout() {
             { display_name: 'Customer', variable_name: 'customer', value: user.name },
             { display_name: 'Items', variable_name: 'items', value: selectedItems.map(i => `${i.name} x${i.quantity}`).join(', ') }
         ]},
-        callback: response => onPaymentSuccess(response, user, selectedItems, total),
+        callback: response => onPaymentSuccess(response, user, selectedItems, total, arrangeWithSeller),
         onClose:  () => showNotification('Payment cancelled.')
     });
     handler.openIframe();
 }
 
-async function onPaymentSuccess(response, user, paidItems, total) {
+async function onPaymentSuccess(response, user, paidItems, total, arrangeWithSeller = false) {
     const ref = response.reference;
 
     showNotification('Verifying your payment…');
@@ -704,7 +769,7 @@ async function onPaymentSuccess(response, user, paidItems, total) {
     const paidIds = new Set(paidItems.map(i => i.id));
     cart = cart.filter(i => !paidIds.has(i.id));
     updateCart(); closeCartFn();
-    showSuccessModal(ref, items, total);
+    showSuccessModal(ref, items, total, arrangeWithSeller);
 }
 
 // ════════════════════════════════════════════════

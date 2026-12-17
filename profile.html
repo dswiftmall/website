@@ -109,12 +109,14 @@
         .edit-form.open { display:flex; }
         .edit-form label { font-size:0.75rem; color:#888; margin-bottom:-4px; }
         .edit-form input,
+        .edit-form select,
         .edit-form textarea {
             border:1.5px solid #e0e0e0; border-radius:10px;
             padding:10px 13px; font-size:0.88rem; outline:none;
             font-family:inherit; width:100%; transition:border 0.2s;
         }
         .edit-form input:focus,
+        .edit-form select:focus,
         .edit-form textarea:focus { border-color:var(--primary); }
         .edit-form textarea { resize:vertical; min-height:70px; }
 
@@ -356,7 +358,28 @@
             <label>Phone</label>
             <input type="tel"  id="editPhone" placeholder="+233 ..."/>
             <label>Location</label>
-            <input type="text" id="editLocation" placeholder="City, Country"/>
+            <input type="text" id="editLocation" placeholder="Town, area, landmark"/>
+            <label>Region</label>
+            <select id="editRegion" onchange="updateRegionNote()">
+                <option value="">Choose your region…</option>
+                <option value="Ahafo">Ahafo</option>
+                <option value="Ashanti">Ashanti</option>
+                <option value="Bono">Bono</option>
+                <option value="Bono East">Bono East</option>
+                <option value="Central">Central</option>
+                <option value="Eastern">Eastern</option>
+                <option value="Greater Accra">Greater Accra</option>
+                <option value="North East">North East</option>
+                <option value="Northern">Northern</option>
+                <option value="Oti">Oti</option>
+                <option value="Savannah">Savannah</option>
+                <option value="Upper East">Upper East</option>
+                <option value="Upper West">Upper West</option>
+                <option value="Volta">Volta</option>
+                <option value="Western">Western</option>
+                <option value="Western North">Western North</option>
+            </select>
+            <div id="editRegionNote" style="font-size:0.78rem;margin-top:-4px;"></div>
             <label id="editMomoLabel" style="display:none;">Mobile Money Number</label>
             <input type="tel" id="editMomo" placeholder="e.g. 0245123456" style="display:none;"/>
             <label>Bio</label>
@@ -500,6 +523,7 @@ function loadProfile() {
         email:      currentProfile.email,
         phone:      currentProfile.phone,
         location:   currentProfile.location,
+        region:     currentProfile.region,
         bio:        currentProfile.bio,
         role:       currentProfile.role,
         profilePic: currentProfile.profile_pic,
@@ -545,7 +569,8 @@ function loadProfile() {
     document.getElementById('detailName').textContent     = u.name     || '—';
     document.getElementById('detailEmail').textContent    = u.email    || '—';
     document.getElementById('detailPhone').textContent    = u.phone    || 'Not set';
-    document.getElementById('detailLocation').textContent = u.location || 'Not set';
+    document.getElementById('detailLocation').textContent =
+        [u.location, u.region ? u.region + ' Region' : ''].filter(Boolean).join(' · ') || 'Not set';
     document.getElementById('detailJoin').textContent     = u.joinDate || '—';
 
     // Seller card
@@ -621,6 +646,8 @@ function openEdit() {
     document.getElementById('editName').value     = u.name     || '';
     document.getElementById('editPhone').value    = u.phone    || '';
     document.getElementById('editLocation').value = u.location || '';
+    document.getElementById('editRegion').value   = u.region   || '';
+    updateRegionNote();
     document.getElementById('editBio').value       = u.bio      || '';
     document.getElementById('editPassword').value = '';
 
@@ -636,11 +663,30 @@ function closeEdit() {
     document.getElementById('editForm').classList.remove('open');
     document.getElementById('viewMode').style.display = 'block';
 }
+// D-Swift Mall riders deliver only in these regions (keep in sync with kscript.js).
+const DELIVERY_REGIONS = ['Volta', 'Oti'];
+function updateRegionNote() {
+    const r = document.getElementById('editRegion').value;
+    const note = document.getElementById('editRegionNote');
+    if (!r) { note.textContent = ''; return; }
+    if (DELIVERY_REGIONS.includes(r)) {
+        note.style.color = '#2e9e5b';
+        note.textContent = 'D-Swift Mall delivers to your region.';
+    } else {
+        note.style.color = '#b26a00';
+        note.textContent = 'D-Swift Mall delivery is only in Volta and Oti for now — you can still buy and arrange delivery with the seller.';
+    }
+}
 async function saveProfile() {
     const u = currentProfile;
     const name     = document.getElementById('editName').value.trim()     || u.name;
     const phone    = document.getElementById('editPhone').value.trim()    || u.phone;
     const location = document.getElementById('editLocation').value.trim() || u.location;
+    const region   = document.getElementById('editRegion').value || null;
+    if (!region) {
+        showToast('Please choose your region.');
+        return;
+    }
     const bio      = document.getElementById('editBio').value.trim();
     const newPass  = document.getElementById('editPassword').value;
 
@@ -660,7 +706,7 @@ async function saveProfile() {
     if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…'; }
 
     try {
-        const updates = { name, phone, location, bio };
+        const updates = { name, phone, location, region, bio };
         if (isSeller) updates.momo_number = momo;
 
         const { error } = await sb.from('profiles').update(updates).eq('id', u.id);
@@ -672,7 +718,7 @@ async function saveProfile() {
         }
 
         currentProfile.name = name; currentProfile.phone = phone;
-        currentProfile.location = location; currentProfile.bio = bio;
+        currentProfile.location = location; currentProfile.region = region; currentProfile.bio = bio;
         if (isSeller) currentProfile.momo_number = momo;
 
         closeEdit();

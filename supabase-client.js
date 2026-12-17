@@ -66,6 +66,7 @@ async function syncLegacyUserStorage(session) {
         role:       profile.role,
         bio:        profile.bio,
         location:   profile.location,
+        region:     profile.region,
         storeName:  profile.store_name,
         momoNumber: profile.momo_number,
         profilePic: profile.profile_pic,
